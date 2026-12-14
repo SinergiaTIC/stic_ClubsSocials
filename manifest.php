@@ -6,10 +6,10 @@ $manifest = [
     'license' => 'LICENSE.txt',
     'description' => 'Añade campos, informes y valores a desplegables para la funcionalidad de Club Social',
     'is_uninstallable' => true,
-    'published_date' => '2026-10-29 09:20:39',
+    'published_date' => '2026-12-14 12:56:50',
     'name' => 'STIC Clubs sociales',
     'type' => 'module',
-    'version' => '1793265639',
+    'version' => '1797253010',
     'key' => 'stic',    
     'remove_tables' => 'prompt',
 ];
