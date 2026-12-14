@@ -156,6 +156,8 @@ class stic_EventsSyncRegistrations {
                         $matched_child_reg->status = $p_reg->status;
                         $matched_child_reg->save();
                     }
+                    // Heredar los grupos de seguridad que falten en la inscripción existente del subevento (solo aditivo).
+                    $this->inheritSecurityGroups($p_reg, $matched_child_reg);
                 } else {
                     $allowed_statuses = array('confirmed', 'participates');
                     if (!in_array($p_reg->status, $allowed_statuses)) {
@@ -178,6 +180,8 @@ class stic_EventsSyncRegistrations {
                         if ($new_reg->load_relationship('stic_registrations_stic_events')) {
                             $new_reg->stic_registrations_stic_events->add($child_id);
                         }
+                        // Heredar los grupos de seguridad de la inscripción principal al clonarla en el subevento.
+                        $this->inheritSecurityGroups($p_reg, $new_reg);
                     }
                 }
             }
@@ -204,6 +208,53 @@ class stic_EventsSyncRegistrations {
             }
         } finally {
         $GLOBALS['stic_sync_in_progress'] = false;
+        }
+    }
+
+    /**
+     * Hereda los grupos de seguridad de la inscripción del evento principal
+     * a la inscripción correspondiente del subevento.
+     *
+     * Solo añade los grupos que falten (aditivo): no elimina nunca los grupos
+     * que la inscripción del subevento pudiera tener ya asignados por otras vías
+     * (herencia estándar de SecurityGroups, reglas de stic_Security_Groups_Rules, etc.).
+     *
+     * @param SugarBean $source_reg Inscripción del evento principal (origen de los grupos)
+     * @param SugarBean $target_reg Inscripción del subevento (destino de los grupos)
+     */
+    private function inheritSecurityGroups($source_reg, $target_reg) {
+        if (empty($source_reg->id) || empty($target_reg->id)) {
+            return;
+        }
+
+        if (!class_exists('stic_Security_Groups_RulesUtils')) {
+            require_once 'modules/stic_Security_Groups_Rules/Utils.php';
+        }
+        if (!class_exists('stic_Security_Groups_RulesUtils')) {
+            $GLOBALS['log']->error("STIC_SYNC: No se pueden heredar grupos de seguridad: el módulo stic_Security_Groups_Rules no está disponible");
+            return;
+        }
+
+        // Grupos de la inscripción principal. Se usa la utilidad de SinergiaCRM,
+        // que ya excluye los grupos marcados como no heredables (noninheritable).
+        $source_group_ids = stic_Security_Groups_RulesUtils::getRelatedSecurityGroupIDs($source_reg->id);
+        if (empty($source_group_ids)) {
+            $GLOBALS['log']->debug("STIC_SYNC: La inscripción principal {$source_reg->id} no tiene grupos de seguridad que heredar");
+            return;
+        }
+
+        // Grupos que la inscripción del subevento ya tiene asignados.
+        $target_group_ids = stic_Security_Groups_RulesUtils::getRelatedSecurityGroupIDs($target_reg->id);
+
+        $groups_to_add = array_diff($source_group_ids, $target_group_ids);
+        if (empty($groups_to_add)) {
+            return;
+        }
+
+        $security_group_bean = BeanFactory::newBean('SecurityGroups');
+        foreach ($groups_to_add as $group_id) {
+            $security_group_bean->addGroupToRecord('stic_Registrations', $target_reg->id, $group_id);
+            $GLOBALS['log']->debug("STIC_SYNC: Heredado grupo de seguridad {$group_id} a la inscripción del subevento {$target_reg->id}");
         }
     }
 }
